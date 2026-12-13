@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
  <modelVersion>4.0.0</modelVersion>
- <parent><groupId>io.github.sumce.nts</groupId><artifactId>nts-launcher</artifactId><version>0.5.0-SNAPSHOT</version></parent>
+ <parent><groupId>io.github.sumce.nts</groupId><artifactId>nts-launcher</artifactId><version>0.1.0</version></parent>
  <artifactId>nts-app</artifactId>
  <dependencies>
  <dependency><groupId>io.github.sumce.nts</groupId><artifactId>nts-core</artifactId><version>${project.version}</version></dependency>

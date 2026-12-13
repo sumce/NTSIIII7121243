@@ -23,4 +23,4 @@ Supports legitimately obtained Java applications including Burp Suite Community 
 
 ## Status
 
-0.5.0-SNAPSHOT is a development build, not a certified production release. CI is configured for Linux, Windows and macOS. See [architecture](docs/architecture.md), [security](SECURITY.md) and [changelog](CHANGELOG.md) for limitations and planned work. No native installer, publisher signature validation, automatic updates or full localization yet.
+0.1.0 is an initial preview, not a production release. CI verifies Linux; release builds verify Linux, Windows and macOS. See [architecture](docs/architecture.md), [security](SECURITY.md) and [changelog](CHANGELOG.md) for limitations and planned work. No native installer, publisher signature validation, automatic updates or full localization yet.

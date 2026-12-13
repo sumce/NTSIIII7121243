@@ -3,6 +3,15 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_version:
+        description: 'Optional version tag to publish as a preview (e.g. v0.1.0)'
+        required: false
+        type: string
+      expected_sha:
+        description: 'Optional expected source commit'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -25,6 +34,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Validate requested source
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          if ($env:EXPECTED_SHA -and $env:EXPECTED_SHA -ne $env:GITHUB_SHA) {
+            throw 'Source changed before dispatch; refusing to package a different commit'
+          }
       - name: Verify, install and generate aggregate SBOM
         run: mvn -B -ntp clean install org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
       - name: Stage application and dependencies
@@ -37,7 +53,8 @@ jobs:
           $jar = @(Get-ChildItem nts-app/target/nts-app-*.jar | Where-Object { $_.Name -notmatch '-(sources|javadoc|tests)\.jar$' })
           if ($jar.Count -ne 1) { throw 'Expected one application JAR' }
           Copy-Item $jar[0].FullName $inputDir
-          jpackage --type app-image --name NTSLauncher --input "$inputDir" --dest package-output --main-jar $jar[0].Name --main-class io.github.sumce.nts.app.Bootstrap --add-modules java.desktop,java.net.http,java.logging,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec
+          $version = ([xml](Get-Content pom.xml -Raw)).project.version
+          jpackage --app-version $version --type app-image --name NTSLauncher --input "$inputDir" --dest package-output --main-jar $jar[0].Name --main-class io.github.sumce.nts.app.Bootstrap --add-modules java.desktop,java.net.http,java.logging,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec
           if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
       - name: Archive and hash
         run: |
@@ -68,3 +85,39 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 30
+  publish-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_version != ''
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nts-launcher-*
+          path: release-assets
+      - name: Verify checksums and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.publish_version }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ -z "$EXPECTED_SHA" || "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          python3 -c 'import os,xml.etree.ElementTree as E; root=E.parse("pom.xml").getroot(); assert "v"+root.find("{*}version").text == os.environ["VERSION"]'
+          mapfile -t dirs < <(find release-assets -mindepth 1 -maxdepth 1 -type d)
+          [[ ${#dirs[@]} -eq 3 ]]
+          for dir in "${dirs[@]}"; do
+            (cd "$dir"; for f in *.sha256; do sha256sum -c "$f"; done)
+          done
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace it'; exit 1
+          fi
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION" >/dev/null; then
+            echo 'Tag already exists; refusing to move it'; exit 1
+          fi
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "NTS Launcher $VERSION" --prerelease --notes-file docs/release-0.1.0.md release-assets/*/*

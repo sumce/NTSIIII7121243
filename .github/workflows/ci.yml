@@ -11,7 +11,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,31 +21,29 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn -B -ntp verify
+      - name: Verify and resolve dependencies
+        run: mvn -B -ntp install org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputType=json -DoutputFile=target/dependency-tree.json
+      - name: Check resolved dependencies against OSV
+        run: python3 scripts/check_osv.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results
-          path: '**/target/surefire-reports/*.xml'
-          if-no-files-found: ignore
-          retention-days: 7
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.2'
-          cache: false
-      - name: Install pinned OSV scanner
-        env:
-          GOBIN: ${{ runner.temp }}/osv-bin
-        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
-      - name: Scan Maven manifests
-        run: |
-          mkdir -p reports
-          set -o pipefail
-          "$RUNNER_TEMP/osv-bin/osv-scanner" scan source --recursive . 2>&1 | tee reports/osv.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: osv-security-report
-          path: reports/osv.txt
+          name: ci-reports
+          path: |
+            **/target/surefire-reports/*.xml
+            reports/osv.json
           if-no-files-found: warn
           retention-days: 7
+  request-preview-010:
+    # Explicit one-time release request; ordinary pushes cannot dispatch packaging.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: prepare and request v0.1.0 preview' && github.run_attempt == 1
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch the requested release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f publish_version=v0.1.0 -f expected_sha="$GITHUB_SHA"
