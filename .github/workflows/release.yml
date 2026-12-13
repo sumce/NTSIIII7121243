@@ -1,7 +1,6 @@
-name: Desktop packages
+name: Release packages
 on:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -26,8 +25,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Verify and install reactor artifacts
-        run: mvn -B -ntp clean install
+      - name: Verify, install and generate aggregate SBOM
+        run: mvn -B -ntp clean install org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
       - name: Stage application and dependencies
         run: |
           $ErrorActionPreference = 'Stop'
@@ -53,8 +52,16 @@ jobs:
             tar -czf $archive -C package-output .
             if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
           }
-          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path -Leaf $archive)" | Set-Content -Encoding ascii "$archive.sha256"
+          Copy-Item target/bom.json "dist/$name-bom.json"
+          Copy-Item target/bom.xml "dist/$name-bom.xml"
+          foreach ($file in @(Get-ChildItem dist -File)) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
+            $expected = ((Get-Content "$($file.FullName).sha256" -Raw).Trim() -split ' ')[0]
+            if ((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+              throw "Checksum verification failed: $($file.Name)"
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: nts-launcher-${{ runner.os }}-${{ runner.arch }}

@@ -1,14 +1,14 @@
-# Direct-to-main automation
+# Automation
 
-Development commits can be pushed directly to main. No workflow creates pull requests, rewrites history, or automatically changes dependency versions.
+Only two active workflow files are maintained. Development commits go directly to main.
 
 | Workflow | Trigger | Outputs |
 |---|---|---|
-| Build and test | main pushes; existing feature/PR checks | Three-platform Maven verification and test reports |
-| Dependency security | main pushes, daily at 03:17 UTC, manual | OSV vulnerability check; failure when vulnerabilities are reported |
-| Dependency inventory | main pushes, Mondays at 04:23 UTC, manual | CycloneDX aggregate SBOM and dependency/plugin version reports |
-| Desktop packages | main pushes, v* tags, manual | OS-specific jpackage app-image archives and SHA-256 checksums |
+| CI | main push or manual | Linux Maven verification, OSV dependency scan and short-lived test reports |
+| Release packages | push of a v* tag or manual | Windows, Linux and macOS app images, platform-specific aggregate CycloneDX SBOMs, SHA-256 checksum files |
 
-Artifacts are available under GitHub Actions. Packages are unsigned development builds, not native installers or automatically published releases. The SHA-256 file verifies transfer integrity, not publisher identity. Check the test and vulnerability results before distributing artifacts.
+Ordinary commits do not trigger packaging or SBOM generation. There are no scheduled jobs or automated pull requests. CI cancels superseded runs for the same ref. Cross-platform verification is performed by the release workflow; the normal CI uses Linux to reduce runner use.
 
-Direct commits are verified after they reach main; CI is not a pre-push enforcement mechanism. Failed runs must be investigated and fixed with a new commit. Scheduled workflows can be delayed by GitHub. No credentials or third-party application binaries are bundled.
+To build on demand, open Actions > Release packages > Run workflow. Alternatively push a version tag, for example v0.5.1. Outputs are available in that run's artifacts. This workflow does not publish a GitHub Release automatically.
+
+Packages are unsigned application images, not native installers. SHA-256 is transfer-integrity verification, not publisher authentication. Review CI and release results before distributing.

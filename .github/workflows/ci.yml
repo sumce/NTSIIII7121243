@@ -1,30 +1,51 @@
-name: Build and test
+name: CI
 on:
   push:
-    branches: [main, 'feature/**']
-  pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn --batch-mode --no-transfer-progress verify
+      - run: mvn -B -ntp verify
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results-${{ matrix.os }}
+          name: test-results
           path: '**/target/surefire-reports/*.xml'
           if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.2'
+          cache: false
+      - name: Install pinned OSV scanner
+        env:
+          GOBIN: ${{ runner.temp }}/osv-bin
+        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+      - name: Scan Maven manifests
+        run: |
+          mkdir -p reports
+          set -o pipefail
+          "$RUNNER_TEMP/osv-bin/osv-scanner" scan source --recursive . 2>&1 | tee reports/osv.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: osv-security-report
+          path: reports/osv.txt
+          if-no-files-found: warn
+          retention-days: 7
