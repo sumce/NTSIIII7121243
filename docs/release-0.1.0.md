@@ -6,3 +6,5 @@
 - Windows, Linux and macOS application images, SBOMs and SHA-256 files.
 
 This is an unsigned preview, not a production release or native installer. Static inspection is heuristic, publisher identity is not verified by a matching hash, and full localization and live updates are not implemented.
+
+The macOS application bundle uses internal package version `1.1.0` for platform compatibility; the project and release version remain `0.1.0`.

@@ -54,7 +54,81 @@ jobs:
           if ($jar.Count -ne 1) { throw 'Expected one application JAR' }
           Copy-Item $jar[0].FullName $inputDir
           $version = ([xml](Get-Content pom.xml -Raw)).project.version
-          jpackage --app-version $version --type app-image --name NTSLauncher --input "$inputDir" --dest package-output --main-jar $jar[0].Name --main-class io.github.sumce.nts.app.Bootstrap --add-modules java.desktop,java.net.http,java.logging,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec
+          # macOS requires a positive first component for the bundle version.
+          # Preserve the Maven version and GitHub release tag; map only the bundle metadata.
+          $packageVersion = $version
+          if ($IsMacOS -and $version -match '^0\.(\d+)\.(\d+) --name NTSLauncher --input "$inputDir" --dest package-output --main-jar $jar[0].Name --main-class io.github.sumce.nts.app.Bootstrap --add-modules java.desktop,java.net.http,java.logging,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec
+          if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
+      - name: Archive and hash
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $name = "nts-launcher-${{ runner.os }}-${{ runner.arch }}"
+          if ($IsWindows) {
+            $archive = "dist/$name.zip"
+            Compress-Archive -Path package-output/* -DestinationPath $archive
+          } else {
+            $archive = "dist/$name.tar.gz"
+            tar -czf $archive -C package-output .
+            if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          }
+          Copy-Item target/bom.json "dist/$name-bom.json"
+          Copy-Item target/bom.xml "dist/$name-bom.xml"
+          foreach ($file in @(Get-ChildItem dist -File)) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
+            $expected = ((Get-Content "$($file.FullName).sha256" -Raw).Trim() -split ' ')[0]
+            if ((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+              throw "Checksum verification failed: $($file.Name)"
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nts-launcher-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+  publish-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_version != ''
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nts-launcher-*
+          path: release-assets
+      - name: Verify checksums and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.publish_version }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ -z "$EXPECTED_SHA" || "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          python3 -c 'import os,xml.etree.ElementTree as E; root=E.parse("pom.xml").getroot(); assert "v"+root.find("{*}version").text == os.environ["VERSION"]'
+          mapfile -t dirs < <(find release-assets -mindepth 1 -maxdepth 1 -type d)
+          [[ ${#dirs[@]} -eq 3 ]]
+          for dir in "${dirs[@]}"; do
+            (cd "$dir"; for f in *.sha256; do sha256sum -c "$f"; done)
+          done
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace it'; exit 1
+          fi
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION" >/dev/null; then
+            echo 'Tag already exists; refusing to move it'; exit 1
+          fi
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "NTS Launcher $VERSION" --prerelease --notes-file docs/release-0.1.0.md release-assets/*/*
+) {
+            $packageVersion = "1.$($Matches[1]).$($Matches[2])"
+          }
+          Write-Host "Project version: $version; package version: $packageVersion"
+          jpackage --app-version $packageVersion --type app-image --name NTSLauncher --input "$inputDir" --dest package-output --main-jar $jar[0].Name --main-class io.github.sumce.nts.app.Bootstrap --add-modules java.desktop,java.net.http,java.logging,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec
           if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
       - name: Archive and hash
         run: |
