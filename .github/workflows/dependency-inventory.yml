@@ -1,0 +1,39 @@
+name: Dependency inventory
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build and generate aggregate SBOM
+        run: mvn -B -ntp verify org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
+      - name: Report dependency updates
+        run: |
+          mkdir -p reports
+          set -o pipefail
+          mvn -B -ntp org.codehaus.mojo:versions-maven-plugin:2.18.0:display-dependency-updates org.codehaus.mojo:versions-maven-plugin:2.18.0:display-plugin-updates | tee reports/updates.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-inventory
+          path: |
+            target/bom.json
+            target/bom.xml
+            reports/updates.txt
+          if-no-files-found: warn
+          retention-days: 30
