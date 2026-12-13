@@ -7,4 +7,4 @@
 
 Run: java -jar nts-launcher-0.1.0.jar
 
-Embedded JavaFX targets: Windows x64, Linux x64/ARM64, macOS Intel/Apple Silicon. Java 21 and a desktop environment are required. Native Windows ARM64 is not supported. This is an unsigned preview; full platform GUI testing is not yet complete.
+Embedded JavaFX targets: Windows x64, Linux x64, macOS Intel/Apple Silicon. Java 21 and a desktop environment are required. Native Windows and Linux ARM64 are not supported. This is an unsigned preview; full platform GUI testing is not yet complete.

@@ -10,7 +10,7 @@ Install Java 21 and download the single JAR from Releases.
 java -jar nts-launcher-0.1.0.jar
 ```
 
-The same file includes JavaFX for Windows x64, Linux x64/ARM64 and macOS Intel/Apple Silicon. Native Windows ARM64 is not included.
+The same file includes JavaFX for Windows x64, Linux x64 and macOS Intel/Apple Silicon. Native Windows and Linux ARM64 are not included.
 
 ## Build from source
 

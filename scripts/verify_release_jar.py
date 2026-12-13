@@ -12,7 +12,7 @@ with zipfile.ZipFile(path) as outer:
     assert "io/github/sumce/nts/app/LauncherApp.class" in names
     assert "com/fasterxml/jackson/databind/ObjectMapper.class" in names
     for platform, native in {"win":"glass.dll", "linux":"libglass.so",
-                             "linux-aarch64":"libglass.so", "mac":"libglass.dylib",
+                             "mac":"libglass.dylib",
                              "mac-aarch64":"libglass.dylib"}.items():
         for module, klass in {"base":"javafx/beans/Observable.class",
                               "graphics":"javafx/application/Application.class",
@@ -22,4 +22,4 @@ with zipfile.ZipFile(path) as outer:
                 assert klass in inner.namelist(), name
                 if module == "graphics":
                     assert native in inner.namelist(), name
-    print("Verified 15 platform archives and executable manifest:", path)
+    print("Verified 12 platform archives and executable manifest:", path)

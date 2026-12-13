@@ -17,7 +17,7 @@ public final class Bootstrap {
         boolean x64 = arch.equals("amd64") || arch.equals("x86_64");
         boolean arm64 = arch.equals("aarch64") || arch.equals("arm64");
         if (os.contains("mac") && (x64 || arm64)) return arm64 ? "mac-aarch64" : "mac";
-        if (os.contains("linux") && (x64 || arm64)) return arm64 ? "linux-aarch64" : "linux";
+        if (os.contains("linux") && x64) return "linux";
         if (os.startsWith("windows") && x64) return "win";
         throw new IllegalStateException("Unsupported JavaFX platform: " + osName + " / " + architecture);
     }
