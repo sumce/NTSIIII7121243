@@ -5,6 +5,6 @@
 - Explicit launch profile with hash checks, structured JVM options and managed process output.
 - JSON configuration with atomic replacement.
 - Bounded, read-only JAR metadata and API-reference audit.
-- Core tests and cross-platform CI configuration.
+- Core tests and Linux CI; one executable JAR with platform-specific JavaFX runtimes, SBOM and SHA-256 checksum.
 
 Not a production release. Native installers, full localization, publisher verification and live version checks are not implemented.

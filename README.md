@@ -2,7 +2,17 @@
 
 Independent Java application launcher and read-only JAR security toolkit / 独立 Java 应用启动与静态审计工具.
 
-## Build and run
+## Run the release
+
+Install Java 21 and download the single JAR from Releases.
+
+```sh
+java -jar nts-launcher-0.1.0.jar
+```
+
+The same file includes JavaFX for Windows x64, Linux x64/ARM64 and macOS Intel/Apple Silicon. Native Windows ARM64 is not included.
+
+## Build from source
 
 Requirements: JDK 21, Maven 3.9+, graphical desktop.
 
@@ -23,4 +33,4 @@ Supports legitimately obtained Java applications including Burp Suite Community 
 
 ## Status
 
-0.1.0 is an initial preview, not a production release. CI verifies Linux; release builds verify Linux, Windows and macOS. See [architecture](docs/architecture.md), [security](SECURITY.md) and [changelog](CHANGELOG.md) for limitations and planned work. No native installer, publisher signature validation, automatic updates or full localization yet.
+0.1.0 is an initial preview, not a production release. CI verifies Linux; the release checks all embedded platform archives and the Linux runtime classpath. Full graphical runtime tests on each platform are pending. See [architecture](docs/architecture.md), [security](SECURITY.md) and [changelog](CHANGELOG.md) for limitations and planned work. No native installer, publisher signature validation, automatic updates or full localization yet.

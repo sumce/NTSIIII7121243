@@ -3,8 +3,8 @@
 - Java 21 and JavaFX desktop application with light and dark themes.
 - Explicit Java/JAR paths, SHA-256 matching, JVM heap/GC options and process output.
 - JSON profile management and bounded read-only JAR inspection.
-- Windows, Linux and macOS application images, SBOMs and SHA-256 files.
+- One executable JAR, SHA-256 checksum and CycloneDX SBOM.
 
-This is an unsigned preview, not a production release or native installer. Static inspection is heuristic, publisher identity is not verified by a matching hash, and full localization and live updates are not implemented.
+Run: java -jar nts-launcher-0.1.0.jar
 
-The macOS application bundle uses internal package version `1.1.0` for platform compatibility; the project and release version remain `0.1.0`.
+Embedded JavaFX targets: Windows x64, Linux x64/ARM64, macOS Intel/Apple Silicon. Java 21 and a desktop environment are required. Native Windows ARM64 is not supported. This is an unsigned preview; full platform GUI testing is not yet complete.
