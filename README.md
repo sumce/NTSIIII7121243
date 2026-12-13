@@ -5,12 +5,12 @@ Local Java application manager and read-only JAR inspection tool.
 ## Run
 Install Java 21 or newer and run the single JAR from Releases:
 ```sh
-java -jar nts-launcher-0.1.0.jar
+java -jar nts-launcher-0.2.0.jar
 ```
-The current main branch is v0.2.0-SNAPSHOT (Swing + FlatLaf). To build the development JAR:
+Version 0.2.0 is a Swing + FlatLaf preview. To build from source:
 ```sh
 mvn -Prelease-jar clean verify
-java -jar nts-app/target/nts-app-0.2.0-SNAPSHOT-all.jar
+java -jar nts-app/target/nts-app-0.2.0-all.jar
 ```
 
 ## Workflow
