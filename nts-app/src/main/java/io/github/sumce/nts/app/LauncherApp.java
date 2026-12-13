@@ -14,6 +14,7 @@ import java.nio.file.*;
 import java.net.URI;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.*;
 
 public final class LauncherApp {
@@ -28,14 +29,17 @@ public final class LauncherApp {
     private final JComboBox<String> gc=new JComboBox<>(new String[]{"G1GC","ZGC","ParallelGC"});
     private final JCheckBox utf=new JCheckBox("UTF-8",true),strict=new JCheckBox();
     private final JTextArea logs=area(),audit=area(),runtime=area();
-    private final JLabel status=new JLabel(),summary=new JLabel(),title=new JLabel(),subtitle=new JLabel();
+    private final JLabel status=new JLabel(),summary=new JLabel(),title=new JLabel(),subtitle=new JLabel(),metrics=new JLabel();
     private final JButton launch=new JButton(),stop=new JButton(),save=new JButton(),add=new JButton(),remove=new JButton();
     private final JPanel body=new JPanel(new BorderLayout()),nav=new JPanel(),content=new JPanel(new CardLayout());
     private final javax.swing.Timer debounce=new javax.swing.Timer(500,e->saveDraft());
     private final javax.swing.Timer logTimer=new javax.swing.Timer(120,e->drainLog());
-    private final ArrayBlockingQueue<String> logQueue=new ArrayBlockingQueue<>(128);
+    private volatile ArrayBlockingQueue<String> logQueue=new ArrayBlockingQueue<>(128);
+    private volatile AtomicLong droppedLogs=new AtomicLong();
+    private final javax.swing.Timer metricTimer=new javax.swing.Timer(1000,e->updateMetrics());
+    private boolean persistenceBlocked;
     private volatile Process process;
-    private boolean busy,restoring,closing,allowClose,advanced;
+    private boolean busy,restoring,closing,advanced;
     private volatile boolean stopRequested;
     private int selected;
     private String theme="dark",language="zh",page="home";
@@ -47,25 +51,33 @@ public final class LauncherApp {
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){close();}});
         frame.setMinimumSize(new Dimension(800,600));frame.setSize(1080,740);frame.setLocationRelativeTo(null);
-        debounce.setRepeats(false);logTimer.start();
+        debounce.setRepeats(false);logTimer.start();metricTimer.start();
         String startupError=null;
         try{var s=store.load();entries.addAll(s.profiles());selected=s.selected();theme=s.theme();language=s.language();}
         catch(NoSuchFileException ignored){}
-        catch(Exception e){startupError=e.getMessage();}
+        catch(Exception e){
+            startupError=e.getMessage();persistenceBlocked=true;
+            try{
+                store.loadBackup();
+                if(JOptionPane.showConfirmDialog(frame,t("主配置损坏，恢复上次有效备份？原文件将保留。","Workspace is damaged. Restore the last valid backup? Original data will be preserved."),"NTS",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
+                    store.recoverBackup();var s=store.load();entries.addAll(s.profiles());selected=s.selected();theme=s.theme();language=s.language();persistenceBlocked=false;startupError=null;
+                }
+            }catch(Exception ignored){}
+        }
         if(entries.isEmpty()){
             // Import the previous profile when possible, without executing anything.
             try{var old=new ConfigStore(Path.of(System.getProperty("user.home"),".nts-launcher","profile.json")).load();
                 entries.add(new Workspace.Entry("Application",old.javaPath(),old.jarPath(),old.javaSha256(),old.jarSha256(),old.minMiB(),old.maxMiB(),old.gc(),old.utf8(),true));theme=old.theme();}
             catch(Exception ignored){entries.add(blank());}
         }
-        restore();wire();applyTheme();build();if(startupError!=null)status.setText(t("配置读取失败：","Workspace load failed: ")+startupError);
+        restore();wire();applyTheme();build();if(startupError!=null)status.setText(t("配置读取失败，自动保存已停用：","Workspace load failed; autosave disabled: ")+startupError);
         frame.setVisible(true);
     }
     private void wire(){
         profiles.addActionListener(e->{if(restoring||busy||process!=null)return;int next=profiles.getSelectedIndex();if(next<0||next==selected)return;if(!capture()){refreshProfiles();return;}selected=next;restore();saveDraft();});
         DocumentListener listener=new DocumentListener(){public void insertUpdate(DocumentEvent e){changed();}public void removeUpdate(DocumentEvent e){changed();}public void changedUpdate(DocumentEvent e){changed();}};
         for(var f:java.util.List.of(name,javaPath,jarPath,javaHash,jarHash))f.getDocument().addDocumentListener(listener);
-        min.addChangeListener(e->changed());max.addChangeListener(e->changed());gc.addActionListener(e->changed());utf.addActionListener(e->changed());strict.addActionListener(e->changed());
+        min.addChangeListener(e->changed());max.addChangeListener(e->changed());gc.addActionListener(e->changed());utf.addActionListener(e->changed());strict.addActionListener(e->{if(!restoring&&strict.isSelected()){javaHash.setText("");jarHash.setText("");status.setText(t("请输入独立来源的可信哈希","Enter independently trusted hashes"));}changed();});
         launch.addActionListener(e->launch());stop.addActionListener(e->requestStop());save.addActionListener(e->saveDraft());
         add.addActionListener(e->{if(busy||process!=null||entries.size()>=50||!capture())return;entries.add(blank());selected=entries.size()-1;restore();saveDraft();});
         remove.addActionListener(e->{if(busy||process!=null||entries.size()==1)return;if(JOptionPane.showConfirmDialog(frame,t("删除当前配置？","Remove this profile?"),"NTS",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;entries.remove(selected);selected=Math.max(0,selected-1);restore();saveDraft();});
@@ -79,7 +91,8 @@ public final class LauncherApp {
     private Workspace.Entry draft(){return new Workspace.Entry(name.getText().strip(),javaPath.getText().strip(),jarPath.getText().strip(),javaHash.getText().strip(),jarHash.getText().strip(),(Integer)min.getValue(),(Integer)max.getValue(),(String)gc.getSelectedItem(),utf.isSelected(),strict.isSelected());}
     private boolean capture(){try{entries.set(selected,draft());return true;}catch(Exception e){status.setText(t("配置尚未有效：","Invalid draft: ")+e.getMessage());return false;}}
     private void saveDraft(){
-        if(restoring||!capture())return;
+        if(restoring||persistenceBlocked||!capture())return;
+        refreshProfiles();
         Workspace.State state=new Workspace.State(entries,selected,theme,language);
         writer.submit(()->{try{store.save(state);}catch(Exception e){SwingUtilities.invokeLater(()->status.setText(t("保存失败：","Save failed: ")+e.getMessage()));}});
     }
@@ -111,7 +124,7 @@ public final class LauncherApp {
         add.setText(t("新增","Add"));remove.setText(t("删除","Remove"));save.setText(t("保存","Save"));p.add(row(profiles,add,remove,save));p.add(field(t("配置名称","Profile name"),name));
         p.add(fileField(t("Java 运行环境","Java runtime"),javaPath,false));p.add(row(button(t("自动发现 Java","Discover Java"),this::discoverJava)));
         p.add(fileField(t("应用程序 JAR","Application JAR"),jarPath,true));p.add(row(button(t("从文件夹发现应用","Discover in folder"),this::discoverApps)));
-        p.add(Box.createVerticalStrut(12));summary.setFont(summary.getFont().deriveFont(Font.BOLD,16f));p.add(summary);
+        p.add(Box.createVerticalStrut(12));summary.setFont(summary.getFont().deriveFont(Font.BOLD,16f));p.add(summary);p.add(metrics);
         launch.setText(t("启动应用程序","Launch application"));launch.putClientProperty("JButton.buttonType","default");stop.setText(t("停止","Stop"));p.add(row(launch,stop,button(t("预览命令","Preview command"),this::preview),button(t("高级设置","Advanced"),()->{advanced=!advanced;build();})));
         if(advanced){strict.setText(t("严格验证（必须匹配可信 SHA-256）","Strict verification (trusted SHA-256 required)"));p.add(strict);p.add(field("Java SHA-256",javaHash));p.add(field("JAR SHA-256",jarHash));p.add(row(new JLabel("Xms MiB"),min,new JLabel("Xmx MiB"),max,new JLabel("GC"),gc,utf));p.add(new JLabel(t("默认：首次使用或文件变化时确认本地基准，不代表发布者验证。","Default: confirm local baseline on first use/change; not publisher authentication.")));}
         var outer=new JPanel(new BorderLayout());outer.add(new JScrollPane(p));return outer;
@@ -119,7 +132,7 @@ public final class LauncherApp {
     private JPanel panel(String caption,JTextArea a,JPanel controls){var p=new JPanel(new BorderLayout(0,12));var head=new JLabel(caption);head.setFont(head.getFont().deriveFont(Font.BOLD,26f));var top=vertical();top.add(head);top.add(controls);p.add(top,BorderLayout.NORTH);p.add(new JScrollPane(a));return p;}
     private void page(String p){page=p;((CardLayout)content.getLayout()).show(content,p);}
     private void updateSummary(){summary.setText(jarPath.getText().isBlank()?t("请选择一个应用程序","Select an application"):t("已选择：","Selected: ")+new File(jarPath.getText()).getName());}
-    private void updateControls(){boolean free=!busy&&process==null;launch.setEnabled(free&&!closing);stop.setEnabled(process!=null&&!stopRequested);profiles.setEnabled(free);add.setEnabled(free);remove.setEnabled(free&&entries.size()>1);for(var c:java.util.List.of(name,javaPath,jarPath,javaHash,jarHash,min,max,gc,utf,strict))c.setEnabled(free);}
+    private void updateControls(){boolean free=!busy&&process==null&&!closing;save.setEnabled(!persistenceBlocked&&!closing);launch.setEnabled(free&&!closing);stop.setEnabled(process!=null&&!stopRequested);profiles.setEnabled(free);add.setEnabled(free);remove.setEnabled(free&&entries.size()>1);for(var c:java.util.List.of(name,javaPath,jarPath,javaHash,jarHash,min,max,gc,utf,strict))c.setEnabled(free);}
     private void browse(String url){try{if(Desktop.isDesktopSupported())Desktop.getDesktop().browse(URI.create(url));}catch(Exception e){error(e);}}
     private void error(Exception e){status.setText(t("错误：","Error: ")+e.getMessage());}
     private <T> void task(Callable<T> work,Consumer<T> done){
@@ -143,19 +156,27 @@ public final class LauncherApp {
         });
     }
     private void start(Profile p){
-        busy=true;stopRequested=false;logs.setText("");logQueue.clear();updateControls();status.setText(t("正在启动…","Launching…"));
+        busy=true;stopRequested=false;logs.setText("");logQueue=new ArrayBlockingQueue<>(128);droppedLogs=new AtomicLong();final var queue=logQueue;final var dropped=droppedLogs;updateControls();status.setText(t("正在启动…","Launching…"));
         workers.submit(()->{Process child=null;try{
             child=Launcher.start(p);process=child;final Process running=child;
             SwingUtilities.invokeLater(()->{busy=false;updateControls();status.setText("PID "+running.pid());});
             if(closing||stopRequested)child.destroy();
-            var reader=workers.submit(()->{try(var in=new InputStreamReader(running.getInputStream(),StandardCharsets.UTF_8)){char[] buf=new char[2048];for(int n;(n=in.read(buf))!=-1;){String s=new String(buf,0,n);if(!logQueue.offer(s)){logQueue.poll();logQueue.offer(s);}}}catch(IOException ignored){}});
+            var reader=workers.submit(()->{try(var in=new InputStreamReader(running.getInputStream(),StandardCharsets.UTF_8)){char[] buf=new char[2048];for(int n;(n=in.read(buf))!=-1;){String s=new String(buf,0,n);if(!queue.offer(s)){queue.poll();dropped.incrementAndGet();queue.offer(s);}}}catch(IOException ignored){}});
             int exit=child.waitFor();try{reader.get(2,TimeUnit.SECONDS);}catch(Exception ignored){reader.cancel(true);}
             SwingUtilities.invokeLater(()->{drainLog();status.setText(t("已退出，代码 ","Exited, code ")+exit);});
         }catch(Exception ex){if(child!=null&&child.isAlive())child.destroy();SwingUtilities.invokeLater(()->error(ex));}
         finally{process=null;SwingUtilities.invokeLater(()->{busy=false;updateControls();if(closing)finishClose();});}});
     }
-    private void drainLog(){StringBuilder sb=new StringBuilder();for(int i=0;i<128;i++){String s=logQueue.poll();if(s==null)break;sb.append(s);}if(!sb.isEmpty()){logs.append(sb.toString());int excess=logs.getDocument().getLength()-100000;if(excess>0)try{logs.getDocument().remove(0,excess);}catch(javax.swing.text.BadLocationException ignored){}}}
+    private void drainLog(){StringBuilder sb=new StringBuilder();long lost=droppedLogs.getAndSet(0);if(lost>0)sb.append("[...").append(lost).append(t(" 个日志块已省略"," log chunks omitted")).append("...]\n");for(int i=0;i<128;i++){String s=logQueue.poll();if(s==null)break;sb.append(s);}if(!sb.isEmpty()){logs.append(sb.toString());int excess=logs.getDocument().getLength()-100000;if(excess>0)try{logs.getDocument().remove(0,excess);}catch(javax.swing.text.BadLocationException ignored){}}}
+    private void updateMetrics(){
+        Process p=process;
+        if(p==null||!p.isAlive()){metrics.setText(t("进程未运行","Process not running"));return;}
+        var info=p.info();
+        String elapsed=info.startInstant().map(i->java.time.Duration.between(i,java.time.Instant.now()).toSeconds()+" s").orElse("—");
+        String cpu=info.totalCpuDuration().map(d->String.format(Locale.ROOT,"%.2f s",d.toMillis()/1000.0)).orElse("—");
+        metrics.setText("PID "+p.pid()+"  ·  "+t("运行时间 ","Uptime ")+elapsed+"  ·  CPU "+cpu);
+    }
     private void requestStop(){Process p=process;if(p==null)return;stopRequested=true;updateControls();workers.submit(()->{p.destroy();try{if(!p.waitFor(5,TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException e){Thread.currentThread().interrupt();}});}
     private void close(){if(busy&&process==null){status.setText(t("请等待当前检查结束","Wait for current operation"));return;}if(process!=null&&JOptionPane.showConfirmDialog(frame,t("停止应用并退出？","Stop application and exit?"),"NTS",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;closing=true;debounce.stop();saveDraft();if(process!=null)requestStop();else finishClose();}
-    private void finishClose(){logTimer.stop();frame.dispose();writer.shutdown();workers.shutdown();}
+    private void finishClose(){logTimer.stop();metricTimer.stop();frame.dispose();writer.shutdown();workers.shutdown();}
 }

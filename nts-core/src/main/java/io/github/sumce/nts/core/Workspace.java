@@ -37,17 +37,41 @@ public final class Workspace {
     private final Path file;
     private final ObjectMapper mapper=new ObjectMapper();
     public Workspace(Path file){this.file=file.toAbsolutePath();}
-    public State load() throws IOException {
-        try(var in=Files.newInputStream(file)){
+    public State load() throws IOException { return read(file); }
+    private State read(Path source) throws IOException {
+        try(var in=Files.newInputStream(source)){
             byte[] bytes=in.readNBytes(262145);if(bytes.length>262144)throw new IOException("Workspace exceeds limit");
             return mapper.readValue(bytes,State.class);
         }
     }
+    private Path backup(){return file.resolveSibling(file.getFileName()+".bak");}
+    public State loadBackup() throws IOException {return read(backup());}
+    /** Preserve invalid primary data before explicitly restoring a valid backup. */
+    public synchronized Path recoverBackup() throws IOException {
+        State state=loadBackup();
+        Path preserved=null;
+        if(Files.exists(file)){
+            preserved=Files.createTempFile(file.getParent(),"workspace-recovery-",".json");
+            try{Files.copy(file,preserved,StandardCopyOption.REPLACE_EXISTING);}
+            catch(IOException ex){Files.deleteIfExists(preserved);throw ex;}
+        }
+        write(file,mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(state));
+        return preserved;
+    }
     public synchronized void save(State state)throws IOException {
         byte[] data=mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(state);
         if(data.length>262144)throw new IOException("Workspace exceeds limit");
-        Files.createDirectories(file.getParent());Path tmp=Files.createTempFile(file.getParent(),".workspace-",".tmp");
-        try{Files.write(tmp,data);Files.move(tmp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}
+        Files.createDirectories(file.getParent());
+        if(Files.exists(file)){
+            State previous=read(file); // Never silently replace a malformed workspace.
+            write(backup(),mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(previous));
+        }
+        write(file,data);
+    }
+    private static void write(Path target,byte[] data)throws IOException{
+        if(data.length>262144)throw new IOException("Workspace exceeds limit");
+        Path tmp=Files.createTempFile(target.getParent(),".workspace-",".tmp");
+        try{Files.write(tmp,data);Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}
     }
     public static Check check(Entry e)throws IOException{
         var j=RuntimeDiscovery.inspectJava(Path.of(e.javaPath()));

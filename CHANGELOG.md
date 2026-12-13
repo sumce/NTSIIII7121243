@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1-SNAPSHOT (unreleased)
+- Validated configuration backup and explicit recovery; corrupt data is preserved.
+- Strict mode requires re-entry of trusted hashes when enabled.
+- Per-process bounded log queues, dropped-log notices, live PID, uptime and cumulative CPU time.
+- Profile names refresh on save; obsolete one-time release dispatch removed.
+
 ## 0.2.0 (preview)
 - Swing + FlatLaf workbench, one shaded JAR without JavaFX runtime extraction.
 - Read-only Java/JAR discovery, draft profiles, automatic save/restore and first-use local integrity confirmation.

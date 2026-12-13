@@ -13,6 +13,20 @@ class WorkspaceTest {
         var state=new Workspace.State(List.of(entry),0,"dark","zh");
         var store=new Workspace(dir.resolve("workspace.json"));store.save(state);assertEquals(state,store.load());
     }
+    @Test void backupAndRecovery() throws Exception {
+        Path file=dir.resolve("workspace.json");
+        var store=new Workspace(file);
+        var a=new Workspace.State(List.of(new Workspace.Entry("A","","","","",512,4096,"G1GC",true,false)),0,"dark","zh");
+        var b=new Workspace.State(List.of(new Workspace.Entry("B","","","","",512,4096,"G1GC",true,false)),0,"light","en");
+        store.save(a);store.save(b);
+        assertEquals(a,store.loadBackup());
+        Files.writeString(file,"broken");
+        assertThrows(java.io.IOException.class,()->store.save(b));
+        assertEquals("broken",Files.readString(file));
+        Path preserved=store.recoverBackup();
+        assertEquals("broken",Files.readString(preserved));
+        assertEquals(a,store.load());
+    }
     @Test void invalidHeap(){assertThrows(IllegalArgumentException.class,()->new Workspace.Entry("App","","","","",2048,512,"G1GC",true,false));}
     @Test void discoveryAndInventory()throws Exception{
         Path path=dir.resolve("example.jar");var manifest=new Manifest();manifest.getMainAttributes().putValue("Manifest-Version","1.0");manifest.getMainAttributes().putValue("Main-Class","sample.Main");
