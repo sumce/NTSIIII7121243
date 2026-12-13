@@ -1,0 +1,10 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+ <modelVersion>4.0.0</modelVersion>
+ <parent><groupId>io.github.sumce.nts</groupId><artifactId>nts-launcher</artifactId><version>0.5.0-SNAPSHOT</version></parent>
+ <artifactId>nts-app</artifactId>
+ <dependencies>
+ <dependency><groupId>io.github.sumce.nts</groupId><artifactId>nts-core</artifactId><version>${project.version}</version></dependency>
+ <dependency><groupId>org.openjfx</groupId><artifactId>javafx-controls</artifactId><version>${javafx.version}</version></dependency>
+ </dependencies>
+ <build><plugins><plugin><groupId>org.openjfx</groupId><artifactId>javafx-maven-plugin</artifactId><version>0.0.8</version><configuration><mainClass>io.github.sumce.nts.app.LauncherApp</mainClass></configuration></plugin></plugins></build>
+</project>
