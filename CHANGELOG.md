@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-SNAPSHOT (unreleased)
+- Swing + FlatLaf workbench, one shaded JAR without JavaFX runtime extraction.
+- Read-only Java/JAR discovery, draft profiles, automatic save/restore and first-use local integrity confirmation.
+- Strict trusted hash mode, process lifecycle separated from output, stop timeout.
+- Bounded ASM class/method/field/package inventory and additional core tests.
+- Development CI only; no automatic publication of snapshots.
+
 ## 0.1.0 (initial preview)
 - Java 21 / JavaFX desktop application with two themes and bilingual navigation.
 - Explicit launch profile with hash checks, structured JVM options and managed process output.

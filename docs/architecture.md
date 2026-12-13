@@ -1,12 +1,10 @@
 # Architecture
 
-Two Maven modules reduce early project complexity: nts-core contains immutable configuration, hashing, process creation, and read-only archive inspection; nts-app is the JavaFX presentation layer. Split further only when boundaries justify it.
+- nts-core: runtime and bounded folder discovery, executable JAR metadata, local workspace persistence, explicit integrity confirmation, process construction and read-only ASM structural inventory.
+- nts-app: Swing / FlatLaf UI; EDT-only updates; background tasks; independent process waiting and log draining; bounded displayed logs.
+- Draft profiles do not require hashes. Standard launches require explicit local baseline approval on first use or modification; strict verification requires matching trusted hashes. Actual launch rechecks pinned hashes. TOCTOU and compromised JDK dependencies remain outside the threat model.
+- Discovery inspects JDK release metadata without executing discovered binaries. Compatibility uses the manifest main class header as a lower bound, not a comprehensive runtime requirement.
+- Workspace is local JSON, limited and atomically saved; existing legacy profile may be imported. Logs are memory-only. Closing the launcher asks before stopping a running child. Stop escalates after five seconds.
+- Static analysis does not load or rewrite target classes. ASM counts structure with bounded archive reads. Findings are not malware or publisher verdicts.
 
-The user selects an absolute Java executable and application JAR, provides expected hashes obtained from a trusted source, then explicitly launches. No shell, arbitrary JVM flags, agent injection, or licensing changes. A hash pin is not publisher authentication. Local concurrent file replacement (TOCTOU), compromised JDK dependencies, and inherited OS state remain outside the current threat model.
-
-Configuration is a local JSON file replaced atomically; it is not authenticated. No automatic launch or remote download. Archive inspection uses bounded entry/class reads without extracting or loading classes; observations are heuristic, nested archives are not inspected, and signature presence is not signature validation.
-
-UI work is asynchronous; process output is bounded in the displayed log. Output may contain sensitive information and is not persisted by default.
-
-## Next work before 1.0
-Runtime compatibility detection, multi-profile management, trusted update metadata, cryptographic signature verification, packaging/signing, dependency scanning and SBOM, complete i18n/accessibility, CPU/RAM metrics, UI and end-to-end tests.
+Remaining: complete localized diagnostics, official vendor version APIs, signed downloads, detached process mode, process resource metrics, deeper dependency/call graph analysis and graphical acceptance tests on all supported systems.

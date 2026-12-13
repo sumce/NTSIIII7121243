@@ -1,8 +1,0 @@
-.root { -fx-base: #222222; -fx-background: #222222; -fx-control-inner-background: #292929; -fx-text-background-color: #eeeeee; -fx-font-size: 13px; -fx-accent: #8aa9cd; }
-.nav { -fx-background-color: #191919; -fx-padding: 24 15; }
-.content { -fx-padding: 24; }
-.heading { -fx-font-size: 20px; -fx-font-weight: bold; }
-.button { -fx-background-radius: 8; -fx-padding: 9 13; -fx-cursor: hand; }
-.primary { -fx-background-color: #eeeeee; -fx-text-fill: #151515; }
-.text-field,.text-area,.combo-box,.spinner { -fx-background-radius: 7; }
-.scroll-pane { -fx-background-color: transparent; }
