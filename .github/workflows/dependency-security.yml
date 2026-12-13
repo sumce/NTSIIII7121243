@@ -7,10 +7,31 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   scan:
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.7.1
-    with:
-      upload-sarif: false
-      fail-on-vuln: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.2'
+          cache: false
+      - name: Install pinned OSV scanner
+        env:
+          GOBIN: ${{ runner.temp }}/osv-bin
+        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+      - name: Scan Maven manifests
+        run: |
+          mkdir -p reports
+          set -o pipefail
+          "$RUNNER_TEMP/osv-bin/osv-scanner" scan source --recursive . 2>&1 | tee reports/osv.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: osv-security-report
+          path: reports/osv.txt
+          if-no-files-found: warn
+          retention-days: 30
