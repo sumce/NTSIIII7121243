@@ -36,7 +36,9 @@ jobs:
           retention-days: 7
   request-preview-010:
     # Explicit one-time release request; ordinary pushes cannot dispatch packaging.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: prepare and request v0.1.0 preview' && github.run_attempt == 1
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'release: prepare and request v0.1.0 preview' && github.run_attempt == 1
     needs: verify
     runs-on: ubuntu-latest
     permissions:
