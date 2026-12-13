@@ -1,0 +1,63 @@
+name: Desktop packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Verify and install reactor artifacts
+        run: mvn -B -ntp clean install
+      - name: Stage application and dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inputDir = Join-Path $PWD 'package-input'
+          New-Item -ItemType Directory -Force $inputDir | Out-Null
+          mvn -B -ntp -pl nts-app org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies "-DincludeScope=runtime" "-DoutputDirectory=$inputDir"
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency staging failed' }
+          $jar = @(Get-ChildItem nts-app/target/nts-app-*.jar | Where-Object { $_.Name -notmatch '-(sources|javadoc|tests)\.jar$' })
+          if ($jar.Count -ne 1) { throw 'Expected one application JAR' }
+          Copy-Item $jar[0].FullName $inputDir
+          jpackage --type app-image --name NTSLauncher --input "$inputDir" --dest package-output --main-jar $jar[0].Name --main-class io.github.sumce.nts.app.Bootstrap --add-modules java.desktop,java.net.http,java.logging,java.sql,java.xml,jdk.unsupported,jdk.crypto.ec
+          if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
+      - name: Archive and hash
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $name = "nts-launcher-${{ runner.os }}-${{ runner.arch }}"
+          if ($IsWindows) {
+            $archive = "dist/$name.zip"
+            Compress-Archive -Path package-output/* -DestinationPath $archive
+          } else {
+            $archive = "dist/$name.tar.gz"
+            tar -czf $archive -C package-output .
+            if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          }
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $archive)" | Set-Content -Encoding ascii "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nts-launcher-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
